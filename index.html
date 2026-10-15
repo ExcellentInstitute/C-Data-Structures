@@ -260,6 +260,18 @@
         const contentDisplay = document.getElementById('content-display');
         const sidebar = document.getElementById('main-sidebar');
 
+        // Universal Data Hook for Flutter Offline PDF Builder
+        function getCourseData() {
+            if (typeof cBookData === 'undefined') return null;
+            return cBookData.map(ch => ({
+                ...ch,
+                topics: (ch.topics || []).map(t => ({
+                    ...t,
+                    shortcut: t.shortcut || t.codeSnippet || ''
+                }))
+            }));
+        }
+
         function initApp() {
             if (typeof cBookData === 'undefined') {
                 contentDisplay.innerHTML = `<h2 style="color:red; text-align:center; padding:50px;">Awaiting Data File...</h2>`;
