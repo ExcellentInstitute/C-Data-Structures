@@ -223,5 +223,17 @@ const cBookData = [
                 imgSrc: "images/c-29-bst.jpg"
             }
         ]
+    },
+    {
+        id: "chapter9",
+        title: "Deep Mode: Step-by-Step C Tutorial",
+        isDeepMode: true,
+        topics: [
+            {
+                heading: "Interactive Step-by-Step C Course (17 Modules • 50 Lessons)",
+                text: "Learn C programming step by step with runnable outputs, dry-run explanations, and interactive practice exercises.",
+                codeSnippet: "#include <stdio.h>\nint main() {\n  printf(\"Welcome to C Deep Mode!\");\n  return 0;\n}"
+            }
+        ]
     }
 ];
