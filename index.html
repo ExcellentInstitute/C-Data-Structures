@@ -426,16 +426,104 @@
         const contentDisplay = document.getElementById('content-display');
         const sidebar = document.getElementById('main-sidebar');
 
-        // Universal Data Hook for Flutter Offline PDF Builder
-        function getCourseData() {
-            if (typeof cBookData === 'undefined') return null;
-            return cBookData.map(ch => ({
-                ...ch,
-                topics: (ch.topics || []).map(t => ({
-                    ...t,
-                    shortcut: t.shortcut || t.codeSnippet || ''
-                }))
+        function stripHtmlForApp(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/<br\s*\/?>/gi, '\n')
+                .replace(/<\/(p|div|li|tr)>/gi, '\n')
+                .replace(/<[^>]+>/g, '')
+                .replace(/&lt;/g, '<')
+                .replace(/&gt;/g, '>')
+                .replace(/&amp;/g, '&')
+                .replace(/&quot;/g, '"')
+                .replace(/&#39;/g, "'")
+                .replace(/\n{3,}/g, '\n\n')
+                .trim();
+        }
+
+        function convertDeepDataToChapters() {
+            if (typeof cDeepData === 'undefined' || !Array.isArray(cDeepData)) return [];
+            return cDeepData.map((mod, mIdx) => ({
+                id: `deep_chapter_${mIdx + 1}`,
+                title: `Deep Guide ${mod.moduleTitle}`,
+                topics: (mod.lessons || []).map(lesson => {
+                    let textParts = [];
+                    let codeParts = [];
+
+                    if (lesson.intro) textParts.push(stripHtmlForApp(lesson.intro));
+                    if (lesson.analogy) textParts.push(`Think of it like this: ${stripHtmlForApp(lesson.analogy)}`);
+
+                    (lesson.sections || []).forEach(sec => {
+                        if (sec.heading) textParts.push(`[${stripHtmlForApp(sec.heading)}]`);
+                        if (sec.text) textParts.push(stripHtmlForApp(sec.text));
+                        if (sec.bullets && sec.bullets.length) {
+                            textParts.push(sec.bullets.map(b => `• ${stripHtmlForApp(b)}`).join('\n'));
+                        }
+                        if (sec.table && sec.table.rows) {
+                            const headers = (sec.table.headers || []).map(stripHtmlForApp).join(' | ');
+                            const rows = sec.table.rows.map(r => r.map(stripHtmlForApp).join(' | ')).join('\n');
+                            textParts.push(`${headers}\n${rows}`);
+                        }
+                        if (sec.code) {
+                            let block = `// ${sec.codeTitle || 'C Example'}\n${sec.code}`;
+                            if (sec.output !== undefined) block += `\n\n// Output:\n${sec.output}`;
+                            codeParts.push(block);
+                        }
+                        if (sec.dryRun) textParts.push(`Step-by-Step: ${stripHtmlForApp(sec.dryRun)}`);
+                        if (sec.tip) textParts.push(`Pro Tip: ${stripHtmlForApp(sec.tip)}`);
+                    });
+
+                    if (lesson.exercise) {
+                        const ex = lesson.exercise;
+                        let exText = `Practice Check: ${stripHtmlForApp(ex.prompt)}`;
+                        if (ex.type === 'blank' && ex.template) {
+                            let solved = ex.template;
+                            (ex.answers || []).forEach((ans, i) => {
+                                solved = solved.replace(`___${i}___`, ans);
+                            });
+                            exText += `\nAnswer:\n${solved}`;
+                        } else if (ex.type === 'mcq' && ex.options) {
+                            exText += `\nAnswer: ${ex.options[ex.correctIndex]}`;
+                            if (ex.explanation) exText += ` — ${stripHtmlForApp(ex.explanation)}`;
+                        }
+                        textParts.push(exText);
+                    }
+
+                    const combinedCode = codeParts.join('\n\n----------------\n\n');
+                    return {
+                        heading: lesson.title,
+                        text: textParts.join('\n\n'),
+                        codeSnippet: combinedCode,
+                        shortcut: combinedCode
+                    };
+                })
             }));
+        }
+
+        // Universal Data Hook for Flutter App & Offline PDF Builder (Standard + Deep Chapters)
+        function getCourseData() {
+            const standardChapters = (typeof cBookData !== 'undefined' && Array.isArray(cBookData))
+                ? cBookData.map(ch => ({
+                    ...ch,
+                    topics: (ch.topics || []).map(t => ({
+                        ...t,
+                        shortcut: t.shortcut || t.codeSnippet || ''
+                    }))
+                }))
+                : [];
+            const deepChapters = convertDeepDataToChapters();
+            if (!standardChapters.length && !deepChapters.length) return null;
+            return [...standardChapters, ...deepChapters];
+        }
+
+        function appendDeepSidebarEntry() {
+            if (typeof cDeepData === 'undefined' || !Array.isArray(cDeepData) || !cDeepData.length) return;
+            const deepBtn = document.createElement('button');
+            deepBtn.className = 'nav-btn note-nav-btn';
+            deepBtn.style.cssText = 'margin-top: 8px; background: var(--primary-light); color: var(--primary); font-weight: 700;';
+            deepBtn.innerHTML = `🚀 Deep Mode (${cDeepData.length} Modules)`;
+            deepBtn.onclick = () => toggleStudyMode();
+            navContainer.appendChild(deepBtn);
         }
 
         function initApp() {
@@ -450,8 +538,10 @@
                 btn.onclick = () => loadContent(index, btn);
                 navContainer.appendChild(btn);
             });
+            appendDeepSidebarEntry();
             loadEntryScreen(); 
         }
+
 
         function toggleSidebar() {
             sidebar.classList.toggle('collapsed');
@@ -500,6 +590,16 @@
                             <span>${chapter.topics.length} Coding Topics</span>
                         </div>`;
                 });
+            }
+
+            if (typeof cDeepData !== 'undefined' && Array.isArray(cDeepData) && cDeepData.length) {
+                const totalLessons = cDeepData.reduce((sum, m) => sum + (m.lessons ? m.lessons.length : 0), 0);
+                html += `
+                    <div class="module-card" style="border-color: var(--accent); background: var(--primary-light);" onclick="toggleStudyMode()">
+                        <div class="card-icon" style="background: #ffffff;">🚀</div>
+                        <h3 style="color: var(--primary);">Deep Mode: Step-by-Step C</h3>
+                        <span>${cDeepData.length} Modules • ${totalLessons} Interactive Lessons</span>
+                    </div>`;
             }
 
             html += `</div></div>`;
@@ -664,6 +764,7 @@
                 btn.onclick = () => loadContent(index, btn);
                 navContainer.appendChild(btn);
             });
+            appendDeepSidebarEntry();
         }
 
         function initDeepMode() {
@@ -677,13 +778,14 @@
             document.getElementById('home-btn').style.display = 'none';
             navContainer.innerHTML = '';
 
-            // Progress bar inside sidebar
+            // Back button + Progress bar inside sidebar (works even if app hides .header)
             const oldProg = document.getElementById('deep-progress-wrap');
             if (oldProg) oldProg.remove();
             const progWrap = document.createElement('div');
             progWrap.id = 'deep-progress-wrap';
             progWrap.className = 'deep-progress-wrap';
             progWrap.innerHTML = `
+                <button class="nav-btn" style="padding:8px 10px; margin-bottom:8px; background:#ffffff; border:1px solid var(--border); color:var(--primary); font-size:0.85rem;" onclick="toggleStudyMode()">⬅️ Back to Quick Chapters</button>
                 <div class="deep-progress-text">
                     <span>C Deep Progress</span>
                     <span id="deep-prog-label">0%</span>
