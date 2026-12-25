@@ -507,15 +507,20 @@
             };
         }
 
-        // Synchronously attach Chapter 9 ("Deep Mode") directly into cBookData before window.onload
+        // Hydrate Chapter 9 ("Deep Mode") inside cBookData with all 50 lessons from c-deep-data.js
+        // Ensures SecurePdfViewer's Save Offline PDF builder gets all 50 lessons at getCourseData()[8]
         if (typeof cBookData !== 'undefined' && Array.isArray(cBookData)) {
-            if (!cBookData.some(ch => ch.id === 'chapter9' || ch.isDeepMode)) {
-                const deepChapter = buildDeepChapter9();
-                if (deepChapter) cBookData.push(deepChapter);
+            const deepChapter = buildDeepChapter9();
+            if (deepChapter) {
+                const existingIdx = cBookData.findIndex(ch => ch.id === 'chapter9' || ch.isDeepMode);
+                if (existingIdx !== -1) {
+                    cBookData[existingIdx] = { ...cBookData[existingIdx], ...deepChapter };
+                } else {
+                    cBookData.push(deepChapter);
+                }
             }
             window.cBookData = cBookData;
         }
-
         // Universal Data Hook for Flutter App & Offline PDF Builder (automatically includes Chapter 9 Deep Mode)
         function getCourseData() {
             if (typeof cBookData === 'undefined') return null;
@@ -550,10 +555,19 @@
                 return;
             }
             buildStandardSidebarButtons();
+
+            // When opened with ?chapter=N (like ?chapter=8 from Mobile App), open it directly
+            const chParam = new URLSearchParams(window.location.search).get('chapter');
+            if (chParam !== null && chParam !== '') {
+                const chIdx = parseInt(chParam, 10);
+                if (!isNaN(chIdx) && cBookData[chIdx]) {
+                    const btns = document.querySelectorAll('.note-nav-btn');
+                    loadContent(chIdx, btns[chIdx] || null);
+                    return;
+                }
+            }
             loadEntryScreen(); 
         }
-
-
 
         function toggleSidebar() {
             sidebar.classList.toggle('collapsed');
@@ -910,17 +924,26 @@
                 return `<optgroup label="${escapeHtml(mod.moduleTitle)}">${opts}</optgroup>`;
             }).join('');
 
-            let html = `<div class="content-wrapper"><div class="note-section allow-select">`;
+            const doneList = getCompletedLessons();
+            const doneCount = doneList.filter(id => flatDeepLessons.some(l => l.id === id)).length;
+            const pctNow = Math.round((doneCount / (flatDeepLessons.length || 1)) * 100);
+
+            let html = `<div class="content-wrapper" style="padding-bottom: 95px;"><div class="note-section allow-select">`;
             html += `
-            <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-bottom:14px;">
+            <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
                 <div style="font-size:0.85rem; font-weight:700; color:var(--accent); text-transform:uppercase;">${lesson.moduleTitle}</div>
                 <select onchange="loadDeepLesson(Number(this.value))" style="padding:8px 12px; border:1px solid var(--border); border-radius:8px; font-family:inherit; font-size:0.88rem; font-weight:600; color:var(--primary); background:var(--primary-light); max-width:100%;">
                     ${jumpOptions}
                 </select>
+            </div>
+            <div style="display:flex; align-items:center; gap:10px; margin-bottom:16px;">
+                <div style="flex:1; height:7px; background:var(--border); border-radius:99px; overflow:hidden;">
+                    <div style="height:100%; width:${pctNow}%; background:var(--accent); border-radius:99px; transition:width 0.3s ease;"></div>
+                </div>
+                <span style="font-size:0.78rem; font-weight:700; color:var(--primary); white-space:nowrap;">${pctNow}% Done</span>
             </div>`;
             html += `<h1>${lesson.title}</h1>`;
             html += navBarHtml;
-
 
             if (lesson.intro) html += `<p>${lesson.intro}</p>`;
             if (lesson.analogy) html += `<div class="deep-analogy"><strong>💡 Think of it like this:</strong> ${lesson.analogy}</div>`;
