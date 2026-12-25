@@ -441,12 +441,12 @@
                 .trim();
         }
 
-        function convertDeepDataToChapters() {
-            if (typeof cDeepData === 'undefined' || !Array.isArray(cDeepData)) return [];
-            return cDeepData.map((mod, mIdx) => ({
-                id: `deep_chapter_${mIdx + 1}`,
-                title: `Deep Guide ${mod.moduleTitle}`,
-                topics: (mod.lessons || []).map(lesson => {
+        function buildDeepChapter9() {
+            if (typeof cDeepData === 'undefined' || !Array.isArray(cDeepData) || !cDeepData.length) return null;
+            const allTopics = [];
+
+            cDeepData.forEach(mod => {
+                (mod.lessons || []).forEach(lesson => {
                     let textParts = [];
                     let codeParts = [];
 
@@ -490,40 +490,58 @@
                     }
 
                     const combinedCode = codeParts.join('\n\n----------------\n\n');
-                    return {
-                        heading: lesson.title,
+                    allTopics.push({
+                        heading: `[${mod.moduleTitle}] ${lesson.title}`,
                         text: textParts.join('\n\n'),
                         codeSnippet: combinedCode,
                         shortcut: combinedCode
-                    };
-                })
+                    });
+                });
+            });
+
+            return {
+                id: "chapter9",
+                title: "Deep Mode: Step-by-Step C Tutorial",
+                isDeepMode: true,
+                topics: allTopics
+            };
+        }
+
+        // Synchronously attach Chapter 9 ("Deep Mode") directly into cBookData before window.onload
+        if (typeof cBookData !== 'undefined' && Array.isArray(cBookData)) {
+            if (!cBookData.some(ch => ch.id === 'chapter9' || ch.isDeepMode)) {
+                const deepChapter = buildDeepChapter9();
+                if (deepChapter) cBookData.push(deepChapter);
+            }
+            window.cBookData = cBookData;
+        }
+
+        // Universal Data Hook for Flutter App & Offline PDF Builder (automatically includes Chapter 9 Deep Mode)
+        function getCourseData() {
+            if (typeof cBookData === 'undefined') return null;
+            return cBookData.map(ch => ({
+                ...ch,
+                topics: (ch.topics || []).map(t => ({
+                    ...t,
+                    shortcut: t.shortcut || t.codeSnippet || ''
+                }))
             }));
         }
 
-        // Universal Data Hook for Flutter App & Offline PDF Builder (Standard + Deep Chapters)
-        function getCourseData() {
-            const standardChapters = (typeof cBookData !== 'undefined' && Array.isArray(cBookData))
-                ? cBookData.map(ch => ({
-                    ...ch,
-                    topics: (ch.topics || []).map(t => ({
-                        ...t,
-                        shortcut: t.shortcut || t.codeSnippet || ''
-                    }))
-                }))
-                : [];
-            const deepChapters = convertDeepDataToChapters();
-            if (!standardChapters.length && !deepChapters.length) return null;
-            return [...standardChapters, ...deepChapters];
-        }
-
-        function appendDeepSidebarEntry() {
-            if (typeof cDeepData === 'undefined' || !Array.isArray(cDeepData) || !cDeepData.length) return;
-            const deepBtn = document.createElement('button');
-            deepBtn.className = 'nav-btn note-nav-btn';
-            deepBtn.style.cssText = 'margin-top: 8px; background: var(--primary-light); color: var(--primary); font-weight: 700;';
-            deepBtn.innerHTML = `🚀 Deep Mode (${cDeepData.length} Modules)`;
-            deepBtn.onclick = () => toggleStudyMode();
-            navContainer.appendChild(deepBtn);
+        function buildStandardSidebarButtons() {
+            navContainer.innerHTML = '';
+            cBookData.forEach((chapter, index) => {
+                const btn = document.createElement('button');
+                btn.className = 'nav-btn note-nav-btn';
+                if (chapter.isDeepMode) {
+                    btn.style.cssText = 'margin-top: 6px; background: var(--primary-light); color: var(--primary); font-weight: 700;';
+                    btn.innerHTML = `🚀 ${chapter.title.split(':')[0]}`;
+                } else {
+                    btn.innerHTML = `💻 ${chapter.title.split(':')[0]}`;
+                }
+                btn.onclick = () => loadContent(index, btn);
+                navContainer.appendChild(btn);
+            });
         }
 
         function initApp() {
@@ -531,16 +549,10 @@
                 contentDisplay.innerHTML = `<h2 style="color:red; text-align:center; padding:50px;">Awaiting Data File...</h2>`;
                 return;
             }
-            cBookData.forEach((chapter, index) => {
-                const btn = document.createElement('button');
-                btn.className = 'nav-btn note-nav-btn';
-                btn.innerHTML = `💻 ${chapter.title.split(':')[0]}`; 
-                btn.onclick = () => loadContent(index, btn);
-                navContainer.appendChild(btn);
-            });
-            appendDeepSidebarEntry();
+            buildStandardSidebarButtons();
             loadEntryScreen(); 
         }
+
 
 
         function toggleSidebar() {
@@ -568,6 +580,14 @@
         }
 
         function loadDashboard() {
+            if (currentMode === 'deep') {
+                currentMode = 'standard';
+                const modeBtn = document.getElementById('mode-toggle-btn');
+                if (modeBtn) modeBtn.innerHTML = '🚀 Deep Mode';
+                sidebar.classList.remove('deep-sidebar');
+                restoreStandardSidebar();
+            }
+
             document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
             document.getElementById('home-btn').classList.add('active');
 
@@ -582,24 +602,24 @@
             const icons = ['⌨️', '📦', '🔄', '⚙️', '🗺️', '🏗️', '🥞', '🌳'];
             if (typeof cBookData !== 'undefined') {
                 cBookData.forEach((chapter, index) => {
-                    let icon = icons[index % icons.length];
-                    html += `
-                        <div class="module-card" onclick="document.querySelectorAll('.note-nav-btn')[${index}].click()">
-                            <div class="card-icon">${icon}</div>
-                            <h3>${chapter.title}</h3>
-                            <span>${chapter.topics.length} Coding Topics</span>
-                        </div>`;
+                    if (chapter.isDeepMode) {
+                        const modCount = (typeof cDeepData !== 'undefined') ? cDeepData.length : 17;
+                        html += `
+                            <div class="module-card" style="border-color: var(--accent); background: var(--primary-light);" onclick="document.querySelectorAll('.note-nav-btn')[${index}].click()">
+                                <div class="card-icon" style="background: #ffffff;">🚀</div>
+                                <h3 style="color: var(--primary);">${chapter.title}</h3>
+                                <span>${modCount} Modules • ${chapter.topics.length} Interactive Lessons</span>
+                            </div>`;
+                    } else {
+                        let icon = icons[index % icons.length];
+                        html += `
+                            <div class="module-card" onclick="document.querySelectorAll('.note-nav-btn')[${index}].click()">
+                                <div class="card-icon">${icon}</div>
+                                <h3>${chapter.title}</h3>
+                                <span>${chapter.topics.length} Coding Topics</span>
+                            </div>`;
+                    }
                 });
-            }
-
-            if (typeof cDeepData !== 'undefined' && Array.isArray(cDeepData) && cDeepData.length) {
-                const totalLessons = cDeepData.reduce((sum, m) => sum + (m.lessons ? m.lessons.length : 0), 0);
-                html += `
-                    <div class="module-card" style="border-color: var(--accent); background: var(--primary-light);" onclick="toggleStudyMode()">
-                        <div class="card-icon" style="background: #ffffff;">🚀</div>
-                        <h3 style="color: var(--primary);">Deep Mode: Step-by-Step C</h3>
-                        <span>${cDeepData.length} Modules • ${totalLessons} Interactive Lessons</span>
-                    </div>`;
             }
 
             html += `</div></div>`;
@@ -608,10 +628,28 @@
         }
 
         function loadContent(index, clickedBtn) {
+            const chapter = cBookData[index];
+            if (!chapter) return;
+
+            // Clicking Chapter 9 ("Deep Mode") launches the interactive Deep Mode UI
+            if (chapter.isDeepMode) {
+                if (currentMode !== 'deep') toggleStudyMode();
+                return;
+            }
+
+            // If a standard chapter (0-7) is called while in Deep Mode, switch back cleanly
+            if (currentMode === 'deep') {
+                currentMode = 'standard';
+                const modeBtn = document.getElementById('mode-toggle-btn');
+                if (modeBtn) modeBtn.innerHTML = '🚀 Deep Mode';
+                sidebar.classList.remove('deep-sidebar');
+                restoreStandardSidebar();
+                clickedBtn = document.querySelectorAll('.note-nav-btn')[index];
+            }
+
             document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
             if(clickedBtn) clickedBtn.classList.add('active');
 
-            const chapter = cBookData[index];
 
             let htmlContent = `
             <div class="content-wrapper">
@@ -672,7 +710,7 @@
                 e.target.closest('.module-card') ||
                 e.target.closest('.deep-exercise-box') ||
                 e.target.closest('.deep-code-card') ||
-                ['IMG', 'INPUT', 'BUTTON', 'TEXTAREA', 'CODE', 'PRE'].includes(e.target.tagName)
+                ['IMG', 'INPUT', 'BUTTON', 'TEXTAREA', 'CODE', 'PRE', 'SELECT', 'OPTION'].includes(e.target.tagName)
             ) return;
             isDown = true;
             startY = e.pageY - contentDisplay.offsetTop;
@@ -756,16 +794,9 @@
             document.getElementById('home-btn').style.display = 'flex';
             const oldProg = document.getElementById('deep-progress-wrap');
             if (oldProg) oldProg.remove();
-            navContainer.innerHTML = '';
-            cBookData.forEach((chapter, index) => {
-                const btn = document.createElement('button');
-                btn.className = 'nav-btn note-nav-btn';
-                btn.innerHTML = `💻 ${chapter.title.split(':')[0]}`;
-                btn.onclick = () => loadContent(index, btn);
-                navContainer.appendChild(btn);
-            });
-            appendDeepSidebarEntry();
+            buildStandardSidebarButtons();
         }
+
 
         function initDeepMode() {
             flatDeepLessons = [];
@@ -872,10 +903,24 @@
                     <button class="deep-step-btn" ${nextDisabled} onclick="markLessonComplete('${lesson.id}'); loadDeepLesson(${idx + 1})">Next ❯</button>
                 </div>`;
 
+            let jumpOptions = cDeepData.map((mod, mIdx) => {
+                let opts = flatDeepLessons
+                    .map((l, fIdx) => l.mIdx === mIdx ? `<option value="${fIdx}" ${fIdx === idx ? 'selected' : ''}>${fIdx + 1}. ${escapeHtml(l.title)}</option>` : '')
+                    .join('');
+                return `<optgroup label="${escapeHtml(mod.moduleTitle)}">${opts}</optgroup>`;
+            }).join('');
+
             let html = `<div class="content-wrapper"><div class="note-section allow-select">`;
-            html += `<div style="font-size:0.85rem; font-weight:700; color:var(--accent); text-transform:uppercase; margin-bottom:6px;">${lesson.moduleTitle}</div>`;
+            html += `
+            <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-bottom:14px;">
+                <div style="font-size:0.85rem; font-weight:700; color:var(--accent); text-transform:uppercase;">${lesson.moduleTitle}</div>
+                <select onchange="loadDeepLesson(Number(this.value))" style="padding:8px 12px; border:1px solid var(--border); border-radius:8px; font-family:inherit; font-size:0.88rem; font-weight:600; color:var(--primary); background:var(--primary-light); max-width:100%;">
+                    ${jumpOptions}
+                </select>
+            </div>`;
             html += `<h1>${lesson.title}</h1>`;
             html += navBarHtml;
+
 
             if (lesson.intro) html += `<p>${lesson.intro}</p>`;
             if (lesson.analogy) html += `<div class="deep-analogy"><strong>💡 Think of it like this:</strong> ${lesson.analogy}</div>`;
