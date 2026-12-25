@@ -418,6 +418,7 @@
     </div>
 
     <script src="c-data.js"></script>
+    <script src="c-deep-data.js?v=3"></script>
     
     <script>
 
@@ -559,7 +560,7 @@
             const chParam = new URLSearchParams(window.location.search).get('chapter');
             if (chParam !== null && chParam !== '') {
                 const chIdx = parseInt(chParam, 10);
-                if (!isNaN(chIdx) && cBookData[chIdx]) {
+                if (!isNaN(chIdx) && (cBookData[chIdx] || chIdx >= 8)) {
                     const btns = document.querySelectorAll('.note-nav-btn');
                     loadContent(chIdx, btns[chIdx] || null);
                     return;
@@ -642,13 +643,17 @@
 
         function loadContent(index, clickedBtn) {
             const chapter = cBookData[index];
-            if (!chapter) return;
 
-            // Clicking Chapter 9 ("Deep Mode") launches the interactive Deep Mode UI
-            if (chapter.isDeepMode) {
+            // Chapter 9 (index 8) or any deep-module index (>= 8) opens Deep Mode directly
+            if ((chapter && chapter.isDeepMode) || (!chapter && index >= 8 && typeof cDeepData !== 'undefined')) {
                 if (currentMode !== 'deep') toggleStudyMode();
+                if (index > 8 && flatDeepLessons.length) {
+                    const targetLesson = flatDeepLessons.findIndex(l => l.mIdx === (index - 9));
+                    if (targetLesson !== -1) loadDeepLesson(targetLesson);
+                }
                 return;
             }
+            if (!chapter) return;
 
             // If a standard chapter (0-7) is called while in Deep Mode, switch back cleanly
             if (currentMode === 'deep') {
